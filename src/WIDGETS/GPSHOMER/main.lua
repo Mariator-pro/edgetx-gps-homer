@@ -31,7 +31,7 @@ local function sx(v) return math.floor(v * S + 0.5) end
 
 -- ---------------------------------------------------------------------------
 -- Shared core module, loaded once for all instances. If it cannot be loaded the
--- widget shows a "Core missing" tile instead of evaluating anything (NFR-2).
+-- widget shows a "Core missing" tile instead of evaluating anything.
 -- ---------------------------------------------------------------------------
 local CORE_PATH    = "/SCRIPTS/GPSHOMER/core.lua"
 local COMPASS_PATH = "/SCRIPTS/GPSHOMER/compass.lua"   -- compass drawing, shared with other widgets
@@ -55,7 +55,7 @@ local ERROR_LIMIT   = 5
 
 -- ---------------------------------------------------------------------------
 -- Colour palettes, set per frame from the Theme option. Escalation colours are
--- theme-independent (Designguide 2).
+-- theme-independent.
 -- ---------------------------------------------------------------------------
 local DARK = {
   transparent = false,
@@ -86,7 +86,7 @@ local EYE_RIM   = lcd.RGB( 20,  20,  20)
 local COLORS = DARK
 local BRAND  = DARK.accent
 
--- Resolve the brand/heading colour from the Accent option (Designguide 4):
+-- Resolve the brand/heading colour from the Accent option:
 -- 1 Default = palette accent, 2 Theme = COLOR_THEME_FOCUS, 3 Custom = AccentColor.
 -- Only tints the heading, never the escalation colours.
 local function brandColor(opt, customCol)
@@ -102,7 +102,7 @@ end
 
 -- ---------------------------------------------------------------------------
 -- Text helper: custom colour via CUSTOM_COLOR so a raw RGB never collides with
--- the size/attribute bits in the flags (Designguide 8). flags = size/align only.
+-- the size/attribute bits in the flags. flags = size/align only.
 -- ---------------------------------------------------------------------------
 local function dtext(x, y, text, color, flags)
   lcd.setColor(CUSTOM_COLOR, color)
@@ -199,7 +199,7 @@ local coord = core and core.formatCoord
 
 
 -- ---------------------------------------------------------------------------
--- Heading + status/error tiles (shared helper, Spec 4.1)
+-- Heading + status/error tiles (shared helper)
 -- ---------------------------------------------------------------------------
 
 -- Page header: accent square + "GPS", SMLSIZE; the
@@ -351,7 +351,7 @@ local function drawHeartbeat(ctx)
 end
 
 -- ---------------------------------------------------------------------------
--- Direction arrow (ACTIVE, course valid) -- Designguide 7.1
+-- Direction arrow (ACTIVE, course valid)
 -- ---------------------------------------------------------------------------
 
 -- A point at polar (radius, angDeg) around (cx, cy), rotated by relDeg, with
@@ -423,6 +423,7 @@ local LIST_ROWS = {
   { key = "dist", label = "DIST", unit = IMPERIAL and "ft"  or "m",    ref = "9999"  },
   { key = "spd",  label = "SPD",  unit = IMPERIAL and "mph" or "km/h", ref = "99.9"  },
 }
+local DIST_REF  = LIST_ROWS[2].ref .. " " .. LIST_ROWS[2].unit   -- widest distance text
 local LABEL_GAP = sx(6)
 -- Header band height plus the gap to the sats block (sx(1), anchored so the
 -- distance stays constant on every zone). Measured per call: lcd.sizeText is
@@ -671,18 +672,25 @@ local function drawDirection(x0, top, W, boxH, d, rCap, small)
     -- it fits), label below (or beside in SMALL).
     local r = math.min(math.floor(math.min(boxH, W) / 2), rCap)
     if r < sx(8) then r = sx(8) end
+    local capTxt, capCol, capRefW = "HOME", COLORS.muted, textW("HOME", SMLSIZE)
     if small then
       -- Ring and label centred as one group; the label slot is measured from
       -- the "~180 R" reference so the group does not shift with the value.
       local avail, refW = W - 2 * r - GAP, textW(ref, SMLSIZE)
       local lw = 0
+      -- The small tile has no DIST row: the distance takes the caption's place
+      -- where its widest value fits.
+      if d.distanceM and textW(DIST_REF, SMLSIZE) <= avail then
+        capTxt, capRefW = listValue(LIST_ROWS[2], d) .. " " .. LIST_ROWS[2].unit, textW(DIST_REF, SMLSIZE)
+        capCol = smallColor(lvl(core.limitLevel, d.distOver or false))
+      end
       if lbl ~= "" and refW <= avail then
         if not cap then
           lw = refW
         elseif 2 * smlH + sx(1) <= 2 * r then
-          lw = math.max(textW("HOME", SMLSIZE), refW)
-        elseif textW("HOME", SMLSIZE) + LABEL_GAP + refW <= avail then
-          lw = textW("HOME", SMLSIZE) + LABEL_GAP + refW
+          lw = math.max(capRefW, refW)
+        elseif capRefW + LABEL_GAP + refW <= avail then
+          lw = capRefW + LABEL_GAP + refW
         else
           lw = refW
         end
@@ -696,16 +704,16 @@ local function drawDirection(x0, top, W, boxH, d, rCap, small)
       cy = top + math.floor((boxH - smlH - sx(2)) / 2)
       dtext(x0 + math.floor((W - textW(lbl, SMLSIZE)) / 2), top + boxH - smlH, lbl, lblCol, SMLSIZE)
     elseif lbl ~= "" and textW(ref, SMLSIZE) <= side then
-      -- Beside the arrow: muted "HOME" caption over the value when two lines
-      -- fit the arrow height, else on one line, else the value alone.
-      local lx, cw = cx + r + GAP, textW("HOME", SMLSIZE) + LABEL_GAP
+      -- Beside the arrow: distance (or a muted "HOME") over the value when two
+      -- lines fit the arrow height, else on one line, else the value alone.
+      local lx, cw = cx + r + GAP, capRefW + LABEL_GAP
       if not cap then
         dtext(lx, cy - math.floor(smlH / 2), lbl, lblCol, SMLSIZE)
       elseif 2 * smlH + sx(1) <= 2 * r then
-        dtext(lx, cy - smlH - math.floor(sx(1) / 2), "HOME", COLORS.muted, SMLSIZE)
+        dtext(lx, cy - smlH - math.floor(sx(1) / 2), capTxt, capCol, SMLSIZE)
         dtext(lx, cy + math.ceil(sx(1) / 2), lbl, COLORS.fg, SMLSIZE)
       elseif cw + textW(ref, SMLSIZE) <= side then
-        dtext(lx, cy - math.floor(smlH / 2), "HOME", COLORS.muted, SMLSIZE)
+        dtext(lx, cy - math.floor(smlH / 2), capTxt, capCol, SMLSIZE)
         dtext(lx + cw, cy - math.floor(smlH / 2), lbl, COLORS.fg, SMLSIZE)
       else
         dtext(lx, cy - math.floor(smlH / 2), lbl, COLORS.fg, SMLSIZE)
@@ -987,8 +995,8 @@ end
 
 -- ---------------------------------------------------------------------------
 -- Tile dispatch: map the core's phase and GPS state to a screen (display
--- derivation, Spec 3.1). PRE: preflight page; FLIGHT: by the GPS state.
--- Stable errors win over volatile states (Spec 4.1 priority).
+-- derivation). PRE: preflight page; FLIGHT: by the GPS state.
+-- Stable errors win over volatile states.
 -- ---------------------------------------------------------------------------
 local function drawTile(ctx, z, x0, y0, W, H)
   if not core then
@@ -1109,7 +1117,7 @@ local function refresh(ctx, event, touchState)
   BRAND    = brandColor(ctx.options.Accent, ctx.options.AccentColor)
   NORTH_UP = (ctx.options.Compass == 2)
 
-  -- Background per theme (Designguide 3): Dark paints its own panel; Light gets a
+  -- Background per theme: Dark paints its own panel; Light gets a
   -- milky overlay. Transparency choice 1..6 = 0..100 % see-through -> opacity
   -- 0..15 (15 = invisible); anything else (e.g. a pre-choice value) = default.
   if not COLORS.transparent then
